@@ -3,6 +3,16 @@
 =====================================
 融合 CNN、LSTM 与迁移学习技术的多模态情绪识别系统
 实现文本、面部表情、语音的情绪识别，并提供个性化推荐
+
+隐私安全增强功能:
+- 数据加密脱敏
+- 用户匿名化处理
+- 数据自动过期清理
+- 个人数据一键导出
+- 账号数据注销
+- 隐私操作日志审计
+- 轻量化联邦学习本地训练
+- 本地离线部署
 """
 import asyncio
 from pathlib import Path
@@ -13,6 +23,9 @@ from app.config import Settings
 from app.multimodal.fusion_engine import MultimodalFusionEngine
 from app.recommendation.recommender import HybridRecommender
 from app.api.server import create_app
+from app.utils.privacy import PrivacyManager
+from app.utils.federated_learning import FederatedLearningManager, FLConfig
+from app.utils.offline_deployment import OfflineDeploymentManager, OfflineConfig
 
 
 class EmotionRecommendationSystem:
@@ -30,9 +43,47 @@ class EmotionRecommendationSystem:
         self.recommender: Optional[HybridRecommender] = None
         self.app = None
         
+        self.privacy_manager: Optional[PrivacyManager] = None
+        self.fl_manager: Optional[FederatedLearningManager] = None
+        self.offline_manager: Optional[OfflineDeploymentManager] = None
+        
     async def initialize(self):
         """异步初始化所有模块"""
         logger.info("正在初始化智能多模态情绪感知与个性化推荐系统...")
+        logger.info("=" * 60)
+        logger.info("隐私安全增强功能已启用:")
+        logger.info("  ✓ 数据加密脱敏")
+        logger.info("  ✓ 用户匿名化处理")
+        logger.info("  ✓ 数据自动过期清理")
+        logger.info("  ✓ 个人数据一键导出")
+        logger.info("  ✓ 账号数据注销")
+        logger.info("  ✓ 隐私操作日志审计")
+        logger.info("  ✓ 轻量化联邦学习本地训练")
+        logger.info("  ✓ 本地离线部署")
+        logger.info("=" * 60)
+        
+        logger.info("正在初始化隐私管理器...")
+        self.privacy_manager = PrivacyManager(self.settings)
+        logger.info("隐私管理器初始化完成")
+        
+        logger.info("正在初始化联邦学习管理器...")
+        fl_config = FLConfig(
+            enable_dp=self.settings.privacy_enabled,
+            enable_encryption=self.settings.enable_encryption
+        )
+        self.fl_manager = FederatedLearningManager(self.settings, fl_config)
+        logger.info("联邦学习管理器初始化完成")
+        
+        logger.info("正在初始化离线部署管理器...")
+        offline_config = OfflineConfig(
+            data_dir=str(self.settings.data_dir)
+        )
+        self.offline_manager = OfflineDeploymentManager(offline_config)
+        self.offline_manager.initialize()
+        self.offline_manager.register_offline_feature("emotion_recognition")
+        self.offline_manager.register_offline_feature("recommendation")
+        self.offline_manager.register_offline_feature("local_training")
+        logger.info("离线部署管理器初始化完成")
         
         logger.info("正在加载多模态情绪识别引擎...")
         self.fusion_engine = MultimodalFusionEngine(self.settings)
@@ -48,7 +99,7 @@ class EmotionRecommendationSystem:
         self.app = create_app(self)
         logger.info("API服务创建完成")
         
-        logger.success("系统初始化完成！")
+        logger.success("系统初始化完成！隐私安全增强功能已全部启用")
         
     async def recognize_emotion(
         self,

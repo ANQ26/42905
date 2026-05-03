@@ -31,7 +31,29 @@ from app.api.schemas import (
     SystemStatusResponse,
     ErrorResponse,
     ModalityResultResponse,
-    ContentType
+    ContentType,
+    EncryptRequest,
+    EncryptResponse,
+    DecryptRequest,
+    DecryptResponse,
+    AnonymizeRequest,
+    AnonymizeResponse,
+    DataCleanupRequest,
+    DataCleanupResponse,
+    DataExportRequest,
+    DataExportResponse,
+    AccountDeletionRequest,
+    AccountDeletionResponse,
+    PrivacyEventQuery,
+    PrivacyLogResponse,
+    PrivacyStatsResponse,
+    FLTrainRequest,
+    FLTrainResponse,
+    FLStatsResponse,
+    OfflineConfigRequest,
+    OfflineStatusResponse,
+    CacheOperationRequest,
+    CacheResponse
 )
 
 
@@ -622,6 +644,682 @@ def create_app(system: EmotionRecommendationSystem = None) -> FastAPI:
             logger.error(f"获取用户画像失败: {e}")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/encrypt",
+        response_model=EncryptResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def encrypt_data(
+        request: EncryptRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        加密敏感数据
+        
+        使用Fernet对称加密算法加密数据
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            encrypted_data = system.privacy_manager.encrypt(request.data)
+            
+            return EncryptResponse(
+                success=True,
+                encrypted_data=encrypted_data,
+                encryption_available=system.privacy_manager.is_encryption_available()
+            )
+            
+        except Exception as e:
+            logger.error(f"加密失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/decrypt",
+        response_model=DecryptResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def decrypt_data(
+        request: DecryptRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        解密数据
+        
+        解密已加密的数据
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            decrypted_data = system.privacy_manager.decrypt(request.encrypted_data)
+            
+            return DecryptResponse(
+                success=True,
+                decrypted_data=decrypted_data
+            )
+            
+        except Exception as e:
+            logger.error(f"解密失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/anonymize",
+        response_model=AnonymizeResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def anonymize_user(
+        request: AnonymizeRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        匿名化用户ID
+        
+        使用固定盐值的SHA256哈希进行用户匿名化处理
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            if request.enable_hashing:
+                system.privacy_manager.policy.anonymize_user_data = True
+            
+            anonymized_id = system.privacy_manager.anonymize_user_id(request.user_id)
+            
+            return AnonymizeResponse(
+                success=True,
+                original_user_id=request.user_id,
+                anonymized_user_id=anonymized_id,
+                anonymization_enabled=system.privacy_manager.policy.anonymize_user_data
+            )
+            
+        except Exception as e:
+            logger.error(f"匿名化失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/cleanup",
+        response_model=DataCleanupResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def cleanup_expired_data(
+        request: DataCleanupRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        清理过期数据
+        
+        根据数据保留策略清理过期的用户数据
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            result = system.privacy_manager.clean_expired_data(
+                data_store=system.recommender.user_profiles,
+                dry_run=request.dry_run
+            )
+            
+            return DataCleanupResponse(
+                success=True,
+                total_count=result["total_count"],
+                expired_count=result["expired_count"],
+                cleaned_count=result["cleaned_count"],
+                dry_run=result["dry_run"],
+                deleted_keys=result.get("deleted_keys", [])[:10]
+            )
+            
+        except Exception as e:
+            logger.error(f"数据清理失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/export",
+        response_model=DataExportResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def export_user_data(
+        request: DataExportRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        导出用户个人数据
+        
+        一键导出用户的所有个人数据，包括画像、情绪历史、交互历史等
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            profile = system.recommender.get_or_create_profile(request.user_id)
+            
+            export_data = system.privacy_manager.export_user_data(
+                user_id=request.user_id,
+                user_profile=profile,
+                interaction_history=profile.interaction_history,
+                max_emotion_history=request.max_emotion_history if request.include_emotion_history else 0,
+                max_interaction_history=request.max_interaction_history if request.include_interaction_history else 0
+            )
+            
+            return DataExportResponse(
+                success=True,
+                user_id=export_data.get("user_id", request.user_id),
+                export_timestamp=datetime.fromisoformat(export_data.get("export_timestamp", datetime.now().isoformat())),
+                profile=export_data.get("profile", {}),
+                emotion_history=export_data.get("emotion_history", []),
+                interaction_history=export_data.get("interaction_history", []),
+                metadata=export_data.get("metadata", {}),
+                message="用户数据导出成功"
+            )
+            
+        except Exception as e:
+            logger.error(f"数据导出失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/delete-account",
+        response_model=AccountDeletionResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def delete_account(
+        request: AccountDeletionRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        注销账号并删除所有数据
+        
+        永久删除用户的所有数据，包括画像、历史记录等
+        """
+        try:
+            if not request.confirm_deletion:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="请确认删除操作"
+                )
+            
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            def delete_interactions(user_id: str):
+                if system.recommender and system.recommender.collaborative:
+                    if user_id in system.recommender.collaborative.user_item_matrix:
+                        del system.recommender.collaborative.user_item_matrix[user_id]
+            
+            result = system.privacy_manager.delete_user_data(
+                user_id=request.user_id,
+                user_profiles=system.recommender.user_profiles,
+                interactions_callback=delete_interactions
+            )
+            
+            return AccountDeletionResponse(
+                success=result["success"],
+                user_id=request.user_id,
+                deleted_from=result["deleted_from"],
+                errors=result["errors"],
+                message=result["message"]
+            )
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"账号注销失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/privacy/logs/query",
+        response_model=PrivacyLogResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def query_privacy_logs(
+        request: PrivacyEventQuery,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        查询隐私操作日志
+        
+        审计所有隐私相关操作的日志记录
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            events = system.privacy_manager._event_log
+            
+            if request.event_type:
+                events = [e for e in events if e.get("event_type") == request.event_type]
+            
+            if request.start_time:
+                events = [e for e in events if datetime.fromisoformat(e["timestamp"]) >= request.start_time]
+            
+            if request.end_time:
+                events = [e for e in events if datetime.fromisoformat(e["timestamp"]) <= request.end_time]
+            
+            total_events = len(events)
+            paginated_events = events[request.offset:request.offset + request.limit]
+            
+            event_responses = []
+            for event in paginated_events:
+                event_responses.append({
+                    "id": event.get("id", ""),
+                    "timestamp": datetime.fromisoformat(event.get("timestamp", datetime.now().isoformat())),
+                    "event_type": event.get("event_type", ""),
+                    "description": event.get("description", ""),
+                    "affected_items": event.get("affected_items", [])
+                })
+            
+            return PrivacyLogResponse(
+                success=True,
+                total_events=total_events,
+                events=event_responses,
+                query_params={
+                    "event_type": request.event_type,
+                    "start_time": request.start_time.isoformat() if request.start_time else None,
+                    "end_time": request.end_time.isoformat() if request.end_time else None,
+                    "limit": request.limit,
+                    "offset": request.offset
+                }
+            )
+            
+        except Exception as e:
+            logger.error(f"查询隐私日志失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.get(
+        "/api/v1/privacy/stats",
+        response_model=PrivacyStatsResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def get_privacy_stats(
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        获取隐私统计信息
+        
+        返回隐私策略、加密状态、事件统计等信息
+        """
+        try:
+            if not system.privacy_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="隐私管理器未初始化"
+                )
+            
+            stats = system.privacy_manager.get_privacy_stats()
+            
+            return PrivacyStatsResponse(
+                success=True,
+                policy=stats["policy"],
+                crypto=stats["crypto"],
+                events=stats["events"]
+            )
+            
+        except Exception as e:
+            logger.error(f"获取隐私统计失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/federated/train",
+        response_model=FLTrainResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def train_local_model(
+        request: FLTrainRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        本地联邦学习训练
+        
+        在本地进行模型训练，支持差分隐私保护
+        """
+        try:
+            if not system.fl_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="联邦学习管理器未初始化"
+                )
+            
+            from app.utils.federated_learning import ModelType
+            
+            model_type = ModelType(request.model_type.value)
+            
+            if request.use_synthetic_data:
+                X_train, y_train = system.fl_manager.generate_synthetic_data(
+                    num_samples=request.num_samples,
+                    model_type=model_type
+                )
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="目前仅支持合成数据训练"
+                )
+            
+            system.fl_manager.config.enable_dp = request.enable_dp
+            system.fl_manager.config.local_epochs = request.local_epochs
+            system.fl_manager.config.batch_size = request.batch_size
+            system.fl_manager.config.learning_rate = request.learning_rate
+            
+            update = system.fl_manager.train_local_model(
+                model_type=model_type,
+                X_train=X_train,
+                y_train=y_train
+            )
+            
+            return FLTrainResponse(
+                success=True,
+                client_id=update.client_id,
+                model_type=update.model_type.value,
+                round_num=update.round_num,
+                num_samples=update.num_samples,
+                metrics=update.metrics,
+                dp_applied=update.dp_applied
+            )
+            
+        except Exception as e:
+            logger.error(f"本地训练失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.get(
+        "/api/v1/federated/stats",
+        response_model=FLStatsResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def get_fl_stats(
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        获取联邦学习统计信息
+        
+        返回联邦学习配置、模型状态等信息
+        """
+        try:
+            if not system.fl_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="联邦学习管理器未初始化"
+                )
+            
+            stats = system.fl_manager.get_fl_stats()
+            
+            return FLStatsResponse(
+                success=True,
+                client_id=stats["client_id"],
+                current_round=stats["current_round"],
+                config=stats["config"],
+                local_models=stats["local_models"],
+                global_models=stats["global_models"],
+                pending_updates=stats["pending_updates"],
+                model_save_dir=stats["model_save_dir"]
+            )
+            
+        except Exception as e:
+            logger.error(f"获取联邦学习统计失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.get(
+        "/api/v1/offline/status",
+        response_model=OfflineStatusResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def get_offline_status(
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        获取离线部署状态
+        
+        返回网络状态、离线模式、缓存状态等信息
+        """
+        try:
+            if not system.offline_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="离线部署管理器未初始化"
+                )
+            
+            stats = system.offline_manager.get_stats()
+            
+            return OfflineStatusResponse(
+                success=True,
+                mode=stats["mode"],
+                network_status=stats["network_status"],
+                is_online=stats["is_online"],
+                is_offline=stats["is_offline"],
+                offline_features=stats["offline_features"],
+                pending_sync_operations=stats["pending_sync_operations"],
+                cache=stats["cache"],
+                config=stats["config"]
+            )
+            
+        except Exception as e:
+            logger.error(f"获取离线状态失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/offline/config",
+        response_model=OfflineStatusResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def update_offline_config(
+        request: OfflineConfigRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        更新离线配置
+        
+        设置离线模式、缓存策略等
+        """
+        try:
+            if not system.offline_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="离线部署管理器未初始化"
+                )
+            
+            from app.utils.offline_deployment import OfflineMode
+            
+            mode = OfflineMode(request.mode.value)
+            system.offline_manager.set_mode(mode)
+            
+            system.offline_manager.config.enable_local_cache = request.enable_local_cache
+            system.offline_manager.config.cache_max_size_mb = request.cache_max_size_mb
+            system.offline_manager.config.sync_on_reconnect = request.sync_on_reconnect
+            
+            stats = system.offline_manager.get_stats()
+            
+            return OfflineStatusResponse(
+                success=True,
+                mode=stats["mode"],
+                network_status=stats["network_status"],
+                is_online=stats["is_online"],
+                is_offline=stats["is_offline"],
+                offline_features=stats["offline_features"],
+                pending_sync_operations=stats["pending_sync_operations"],
+                cache=stats["cache"],
+                config=stats["config"]
+            )
+            
+        except Exception as e:
+            logger.error(f"更新离线配置失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/offline/cache/set",
+        response_model=CacheResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def set_cache(
+        request: CacheOperationRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        设置缓存
+        
+        存储数据到本地缓存
+        """
+        try:
+            if not system.offline_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="离线部署管理器未初始化"
+                )
+            
+            if request.data is None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="缓存数据不能为空"
+                )
+            
+            success = system.offline_manager.cache.set(
+                key=request.key,
+                data=request.data,
+                ttl_seconds=request.ttl_seconds
+            )
+            
+            return CacheResponse(
+                success=success,
+                key=request.key,
+                data=request.data,
+                exists=True
+            )
+            
+        except Exception as e:
+            logger.error(f"设置缓存失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/offline/cache/get",
+        response_model=CacheResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def get_cache(
+        request: CacheOperationRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        获取缓存
+        
+        从本地缓存获取数据
+        """
+        try:
+            if not system.offline_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="离线部署管理器未初始化"
+                )
+            
+            data = system.offline_manager.cache.get(request.key)
+            exists = data is not None
+            
+            return CacheResponse(
+                success=True,
+                key=request.key,
+                data=data,
+                exists=exists
+            )
+            
+        except Exception as e:
+            logger.error(f"获取缓存失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e)
+            )
+    
+    @app.post(
+        "/api/v1/offline/cache/delete",
+        response_model=CacheResponse,
+        responses={400: {"model": ErrorResponse}}
+    )
+    async def delete_cache(
+        request: CacheOperationRequest,
+        system: EmotionRecommendationSystem = Depends(get_system)
+    ):
+        """
+        删除缓存
+        
+        从本地缓存删除指定数据
+        """
+        try:
+            if not system.offline_manager:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="离线部署管理器未初始化"
+                )
+            
+            success = system.offline_manager.cache.delete(request.key)
+            
+            return CacheResponse(
+                success=success,
+                key=request.key,
+                data=None,
+                exists=False
+            )
+            
+        except Exception as e:
+            logger.error(f"删除缓存失败: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail=str(e)
             )
     

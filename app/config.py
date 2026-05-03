@@ -80,6 +80,32 @@ class Settings(BaseSettings):
     privacy_enabled: bool = True
     data_retention_days: int = 30
     enable_encryption: bool = True
+    anonymize_user_data: bool = False
+    log_privacy_events: bool = True
+    allow_data_export: bool = True
+    allow_data_deletion: bool = True
+    
+    # 隐私事件日志配置
+    event_log_max_entries: int = 10000
+    event_log_rotation_days: int = 7
+    
+    # 联邦学习配置
+    fl_enabled: bool = True
+    fl_num_rounds: int = 10
+    fl_local_epochs: int = 3
+    fl_batch_size: int = 32
+    fl_learning_rate: float = 0.01
+    fl_enable_dp: bool = True
+    fl_dp_epsilon: float = 1.0
+    fl_dp_noise_multiplier: float = 0.1
+    
+    # 离线部署配置
+    offline_enabled: bool = True
+    offline_mode: str = "auto"
+    enable_local_cache: bool = True
+    cache_max_size_mb: int = 500
+    sync_on_reconnect: bool = True
+    network_check_interval: int = 30
     
     # 日志配置
     log_level: str = "INFO"

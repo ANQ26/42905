@@ -3,7 +3,7 @@ API数据模型
 ===========
 定义请求和响应的数据结构
 """
-from typing import List, Dict, Optional, Any
+from typing import List, Dict, Optional, Any, Union
 from datetime import datetime
 from enum import Enum
 from pydantic import BaseModel, Field
@@ -168,4 +168,231 @@ class ErrorResponse(BaseModel):
     success: bool = Field(default=False, description="是否成功")
     error: str = Field(..., description="错误类型")
     message: str = Field(..., description="错误消息")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class EncryptRequest(BaseModel):
+    """加密请求"""
+    data: str = Field(..., description="要加密的数据")
+    user_id: Optional[str] = Field(None, description="用户ID（可选）")
+
+
+class EncryptResponse(BaseModel):
+    """加密响应"""
+    success: bool = Field(..., description="是否成功")
+    encrypted_data: str = Field(..., description="加密后的数据")
+    encryption_available: bool = Field(..., description="加密功能是否可用")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class DecryptRequest(BaseModel):
+    """解密请求"""
+    encrypted_data: str = Field(..., description="加密的数据")
+    user_id: Optional[str] = Field(None, description="用户ID（可选）")
+
+
+class DecryptResponse(BaseModel):
+    """解密响应"""
+    success: bool = Field(..., description="是否成功")
+    decrypted_data: str = Field(..., description="解密后的数据")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class AnonymizeRequest(BaseModel):
+    """匿名化请求"""
+    user_id: str = Field(..., description="原始用户ID")
+    enable_hashing: bool = Field(True, description="是否启用哈希匿名化")
+
+
+class AnonymizeResponse(BaseModel):
+    """匿名化响应"""
+    success: bool = Field(..., description="是否成功")
+    original_user_id: str = Field(..., description="原始用户ID")
+    anonymized_user_id: str = Field(..., description="匿名化后的用户ID")
+    anonymization_enabled: bool = Field(..., description="匿名化是否启用")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class DataCleanupRequest(BaseModel):
+    """数据清理请求"""
+    dry_run: bool = Field(True, description="试运行模式，只检查不删除")
+    storage_type: str = Field("all", description="存储类型: all/dict/sqlite/file")
+
+
+class DataCleanupResponse(BaseModel):
+    """数据清理响应"""
+    success: bool = Field(..., description="是否成功")
+    total_count: int = Field(..., description="总数据数量")
+    expired_count: int = Field(..., description="过期数据数量")
+    cleaned_count: int = Field(..., description="实际清理数量")
+    dry_run: bool = Field(..., description="是否为试运行")
+    deleted_keys: List[str] = Field(default_factory=list, description="删除的键列表（前10个）")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class DataExportRequest(BaseModel):
+    """数据导出请求"""
+    user_id: str = Field(..., description="用户ID")
+    include_emotion_history: bool = Field(True, description="是否包含情绪历史")
+    include_interaction_history: bool = Field(True, description="是否包含交互历史")
+    max_emotion_history: int = Field(100, description="最大情绪历史数量")
+    max_interaction_history: int = Field(200, description="最大交互历史数量")
+
+
+class DataExportResponse(BaseModel):
+    """数据导出响应"""
+    success: bool = Field(..., description="是否成功")
+    user_id: str = Field(..., description="用户ID")
+    export_timestamp: datetime = Field(..., description="导出时间戳")
+    profile: Dict[str, Any] = Field(default_factory=dict, description="用户画像数据")
+    emotion_history: List[Dict[str, Any]] = Field(default_factory=list, description="情绪历史")
+    interaction_history: List[Dict[str, Any]] = Field(default_factory=list, description="交互历史")
+    metadata: Dict[str, Any] = Field(default_factory=dict, description="元数据")
+    message: str = Field(..., description="结果消息")
+
+
+class AccountDeletionRequest(BaseModel):
+    """账号注销请求"""
+    user_id: str = Field(..., description="用户ID")
+    confirm_deletion: bool = Field(..., description="确认删除")
+    reason: Optional[str] = Field(None, description="注销原因")
+
+
+class AccountDeletionResponse(BaseModel):
+    """账号注销响应"""
+    success: bool = Field(..., description="是否成功")
+    user_id: str = Field(..., description="用户ID")
+    deleted_from: List[str] = Field(default_factory=list, description="删除的位置列表")
+    errors: List[str] = Field(default_factory=list, description="错误列表")
+    message: str = Field(..., description="结果消息")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class PrivacyEventQuery(BaseModel):
+    """隐私事件查询"""
+    event_type: Optional[str] = Field(None, description="事件类型过滤")
+    start_time: Optional[datetime] = Field(None, description="开始时间")
+    end_time: Optional[datetime] = Field(None, description="结束时间")
+    limit: int = Field(100, description="返回数量限制", ge=1, le=1000)
+    offset: int = Field(0, description="偏移量", ge=0)
+
+
+class PrivacyEventResponse(BaseModel):
+    """隐私事件响应"""
+    id: str = Field(..., description="事件ID")
+    timestamp: datetime = Field(..., description="时间戳")
+    event_type: str = Field(..., description="事件类型")
+    description: str = Field(..., description="描述")
+    affected_items: List[str] = Field(default_factory=list, description="受影响的项目")
+
+
+class PrivacyLogResponse(BaseModel):
+    """隐私日志响应"""
+    success: bool = Field(..., description="是否成功")
+    total_events: int = Field(..., description="总事件数")
+    events: List[PrivacyEventResponse] = Field(default_factory=list, description="事件列表")
+    query_params: Dict[str, Any] = Field(default_factory=dict, description="查询参数")
+
+
+class PrivacyStatsResponse(BaseModel):
+    """隐私统计响应"""
+    success: bool = Field(..., description="是否成功")
+    policy: Dict[str, Any] = Field(default_factory=dict, description="隐私策略")
+    crypto: Dict[str, Any] = Field(default_factory=dict, description="加密状态")
+    events: Dict[str, Any] = Field(default_factory=dict, description="事件统计")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class FLModelType(str, Enum):
+    """联邦学习模型类型"""
+    TEXT_EMOTION = "text_emotion"
+    FACE_EMOTION = "face_emotion"
+    VOICE_EMOTION = "voice_emotion"
+    RECOMMENDATION = "recommendation"
+    FUSION = "fusion"
+
+
+class FLTrainRequest(BaseModel):
+    """联邦学习训练请求"""
+    model_type: FLModelType = Field(FLModelType.RECOMMENDATION, description="模型类型")
+    num_samples: int = Field(100, description="训练样本数量", ge=10)
+    local_epochs: int = Field(3, description="本地训练轮数", ge=1)
+    batch_size: int = Field(32, description="批次大小", ge=8)
+    learning_rate: float = Field(0.01, description="学习率", ge=0.0001)
+    enable_dp: bool = Field(True, description="是否启用差分隐私")
+    use_synthetic_data: bool = Field(True, description="是否使用合成数据")
+
+
+class FLTrainResponse(BaseModel):
+    """联邦学习训练响应"""
+    success: bool = Field(..., description="是否成功")
+    client_id: str = Field(..., description="客户端ID")
+    model_type: str = Field(..., description="模型类型")
+    round_num: int = Field(..., description="轮数")
+    num_samples: int = Field(..., description="样本数量")
+    metrics: Dict[str, float] = Field(default_factory=dict, description="训练指标")
+    dp_applied: bool = Field(..., description="是否应用了差分隐私")
+    timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
+
+
+class FLStatsResponse(BaseModel):
+    """联邦学习统计响应"""
+    success: bool = Field(..., description="是否成功")
+    client_id: str = Field(..., description="客户端ID")
+    current_round: int = Field(..., description="当前轮数")
+    config: Dict[str, Any] = Field(default_factory=dict, description="配置")
+    local_models: Dict[str, bool] = Field(default_factory=dict, description="本地模型状态")
+    global_models: Dict[str, bool] = Field(default_factory=dict, description="全局模型状态")
+    pending_updates: Dict[str, int] = Field(default_factory=dict, description="待处理更新")
+    model_save_dir: str = Field(..., description="模型保存目录")
+
+
+class OfflineMode(str, Enum):
+    """离线模式"""
+    AUTO = "auto"
+    FORCE_ONLINE = "force_online"
+    FORCE_OFFLINE = "force_offline"
+
+
+class NetworkStatus(str, Enum):
+    """网络状态"""
+    ONLINE = "online"
+    OFFLINE = "offline"
+    UNKNOWN = "unknown"
+
+
+class OfflineConfigRequest(BaseModel):
+    """离线配置请求"""
+    mode: OfflineMode = Field(OfflineMode.AUTO, description="离线模式")
+    enable_local_cache: bool = Field(True, description="是否启用本地缓存")
+    cache_max_size_mb: int = Field(500, description="缓存最大大小(MB)", ge=10)
+    sync_on_reconnect: bool = Field(True, description="重连时同步")
+
+
+class OfflineStatusResponse(BaseModel):
+    """离线状态响应"""
+    success: bool = Field(..., description="是否成功")
+    mode: str = Field(..., description="当前模式")
+    network_status: str = Field(..., description="网络状态")
+    is_online: bool = Field(..., description="是否在线")
+    is_offline: bool = Field(..., description="是否离线")
+    offline_features: List[str] = Field(default_factory=list, description="离线可用功能")
+    pending_sync_operations: int = Field(..., description="待同步操作数量")
+    cache: Dict[str, Any] = Field(default_factory=dict, description="缓存状态")
+    config: Dict[str, Any] = Field(default_factory=dict, description="配置信息")
+
+
+class CacheOperationRequest(BaseModel):
+    """缓存操作请求"""
+    key: str = Field(..., description="缓存键")
+    data: Optional[Any] = Field(None, description="缓存数据（仅用于设置）")
+    ttl_seconds: Optional[int] = Field(None, description="过期时间（秒）")
+
+
+class CacheResponse(BaseModel):
+    """缓存响应"""
+    success: bool = Field(..., description="是否成功")
+    key: str = Field(..., description="缓存键")
+    data: Optional[Any] = Field(None, description="缓存数据")
+    exists: bool = Field(..., description="是否存在")
     timestamp: datetime = Field(default_factory=datetime.now, description="时间戳")
